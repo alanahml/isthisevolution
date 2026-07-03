@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DEALERSHIP — isthisevolution</title>
+  <meta name="description" content="Your cars. Your style. Your stage. A 3D car showcase platform with game-grade visual styles.">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,400;0,600;0,700;0,900;1,700&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap">
+
+  <style>
+    /* ── TOKENS ───────────────────────────────────────────────────────── */
+    :root {
+      --bg:        #07070F;
+      --surface:   #0D0D1A;
+      --surface2:  #14142B;
+      --border:    rgba(255,255,255,0.07);
+      --accent:    #E94560;
+      --accent-b:  #0F3460;
+      --amber:     #F0A050;
+      --burnt:     #FF4400;
+      --neon:      #AA00FF;
+      --cyan:      #00EAFF;
+      --text:      #EAEAF4;
+      --text-dim:  #6868A0;
+      --font-d:    'Barlow Condensed', sans-serif;
+      --font-m:    'Space Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-d);
+      font-weight: 400;
+      overflow-x: hidden;
+    }
+
+    /* Subtle vertical grid */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(90deg,
+        transparent 0px, transparent 79px,
+        rgba(255,255,255,0.018) 80px);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── NAV ──────────────────────────────────────────────────────────── */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0;
+      z-index: 200;
+      height: 60px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem;
+      background: rgba(7,7,15,0.88);
+      backdrop-filter: blur(20px) saturate(1.4);
+      -webkit-backdrop-filter: blur(20px) saturate(1.4);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-logo {
+      font-family: var(--font-d);
+      font-weight: 900;
+      font-size: 1.45rem;
+      letter-spacing: 0.18em;
+      text-decoration: none;
+      color: var(--text);
+      display: flex; align-items: center; gap: 0.6rem;
+    }
+    .nav-logo-chevron {
+      display: inline-block;
+      width: 8px; height: 8px;
+      background: var(--accent);
+      clip-path: polygon(0 0, 100% 50%, 0 100%);
+    }
+    .nav-logo span { color: var(--accent); }
+
+    .nav-links {
+      display: flex; gap: 2.2rem; list-style: none;
+    }
+    .nav-links a {
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      transition: color 0.2s;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .nav-cta {
+      position: relative;
+      background: var(--accent);
+      border: none;
+      color: #fff;
+      padding: 0.45rem 1.3rem;
+      font-family: var(--font-d);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .nav-cta:hover { opacity: 0.88; transform: translateY(-1px); }
+
+    /* ── HERO VIEWER ─────────────────────────────────────────────────── */
+    .hero {
+      position: relative;
+      padding-top: 60px;
+    }
+
+    .viewer-wrap {
+      position: relative;
+      width: 100%;
+      height: 580px;
+      overflow: hidden;
+      background: #04040C;
+    }
+
+    #three-canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      transition: filter 0.6s ease;
+    }
+
+    /* Per-style CSS filters */
+    .s-initiald  #three-canvas { filter: saturate(1.12) contrast(1.06); }
+    .s-burnout   #three-canvas { filter: contrast(1.5) saturate(1.7) brightness(0.93); }
+    .s-nfs       #three-canvas { filter: saturate(2.0) contrast(1.18) hue-rotate(5deg); }
+
+    /* Scanlines */
+    .viewer-scan {
+      position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(0deg,
+        transparent 0px, transparent 3px,
+        rgba(0,0,0,0.07) 4px);
+      z-index: 2;
+    }
+
+    /* Vignette */
+    .viewer-vignette {
+      position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(ellipse 90% 70% at 50% 50%,
+        transparent 35%, rgba(0,0,0,0.72) 100%);
+      z-index: 3;
+    }
+
+    /* Bloom sim (burnout) */
+    .viewer-bloom {
+      position: absolute; inset: 0; pointer-events: none;
+      opacity: 0; transition: opacity 0.55s;
+      background:
+        radial-gradient(ellipse 50% 35% at 50% 58%, rgba(255,100,30,0.18) 0%, transparent 70%),
+        radial-gradient(ellipse 80% 20% at 50% 68%, rgba(255,60,0,0.10) 0%, transparent 80%);
+      mix-blend-mode: screen;
+      z-index: 4;
+    }
+    .s-burnout .viewer-bloom { opacity: 1; }
+
+    /* Neon halo (NFS) */
+    .viewer-neon {
+      position: absolute; inset: 0; pointer-events: none;
+      opacity: 0; transition: opacity 0.55s;
+      background:
+        radial-gradient(ellipse 60% 18% at 50% 78%, rgba(170,0,255,0.22) 0%, transparent 70%),
+        radial-gradient(ellipse 30% 30% at 50% 55%, rgba(100,0,200,0.08) 0%, transparent 60%);
+      z-index: 4;
+    }
+    .s-nfs .viewer-neon { opacity: 1; }
+
+    /* Speed lines (Initial D) */
+    .viewer-speed {
+      position: absolute; inset: 0; pointer-events: none;
+      opacity: 0; transition: opacity 0.55s;
+      background: repeating-linear-gradient(90deg,
+        transparent 0px, transparent 18px,
+        rgba(240,192,128,0.025) 19px, rgba(240,192,128,0.025) 20px);
+      animation: speedlines 0.4s linear infinite;
+      z-index: 1;
+    }
+    .s-initiald .viewer-speed { opacity: 1; }
+    @keyframes speedlines { from { background-position: 0 0; } to { background-position: 40px 0; } }
+
+    /* Title overlay */
+    .hero-overlay {
+      position: absolute;
+      left: 2.5rem;
+      bottom: 6.5rem;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .hero-eyebrow {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.4em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.4rem;
+    }
+    .hero-title {
+      font-weight: 900;
+      font-size: clamp(3.5rem, 9vw, 7.5rem);
+      line-height: 0.88;
+      letter-spacing: -0.01em;
+      text-transform: uppercase;
+    }
+    .hero-title .hl { color: var(--accent); }
+    .hero-sub {
+      margin-top: 0.7rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    /* HUD badge */
+    .hud-badge {
+      position: absolute;
+      top: 1.2rem; right: 1.2rem;
+      z-index: 10;
+      font-family: var(--font-m);
+      font-size: 0.62rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      padding: 0.35rem 0.7rem;
+      border: 1px solid currentColor;
+      transition: color 0.4s, border-color 0.4s;
+    }
+
+    /* Drag hint */
+    .drag-hint {
+      position: absolute;
+      bottom: 1.4rem; right: 1.5rem;
+      z-index: 10;
+      font-size: 0.65rem;
+      font-family: var(--font-m);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      display: flex; align-items: center; gap: 0.4rem;
+      opacity: 0.5;
+      transition: opacity 0.3s;
+    }
+    .drag-hint svg { width: 12px; height: 12px; }
+
+    /* ── STYLE SWITCHER ───────────────────────────────────────────────── */
+    .switcher {
+      display: flex;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sw-btn {
+      flex: 1;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 0.25rem;
+      padding: 1.1rem 1rem;
+      background: transparent; border: none;
+      border-right: 1px solid var(--border);
+      color: var(--text-dim);
+      cursor: pointer;
+      font-family: var(--font-d);
+      position: relative; overflow: hidden;
+      transition: background 0.25s, color 0.25s;
+    }
+    .sw-btn:last-child { border-right: none; }
+    .sw-btn:hover { background: rgba(255,255,255,0.025); color: var(--text); }
+
+    .sw-btn::after {
+      content: '';
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--sw-color, var(--accent));
+      transform: scaleX(0); transform-origin: left;
+      transition: transform 0.3s cubic-bezier(.4,0,.2,1);
+    }
+    .sw-btn.active { color: var(--text); }
+    .sw-btn.active::after { transform: scaleX(1); }
+
+    .sw-tag  { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; opacity: 0.5; }
+    .sw-name { font-size: 1.45rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; }
+    .sw-desc { font-size: 0.72rem; font-weight: 400; letter-spacing: 0.06em; opacity: 0.45; }
+
+    /* ── SECTIONS ─────────────────────────────────────────────────────── */
+    .content-wrap { max-width: 1200px; margin: 0 auto; padding: 0 2rem; }
+
+    section.features, section.gallery, section.tech {
+      padding: 5rem 0;
+    }
+
+    .eyebrow {
+      font-size: 0.65rem; font-weight: 700;
+      letter-spacing: 0.4em; text-transform: uppercase;
+      color: var(--accent); margin-bottom: 0.6rem;
+    }
+    .section-title {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 900; letter-spacing: -0.01em;
+      text-transform: uppercase; line-height: 1;
+      margin-bottom: 2.8rem;
+    }
+
+    /* ── FEATURES ─────────────────────────────────────────────────────── */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .feat {
+      background: var(--surface);
+      padding: 2rem;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.2s;
+    }
+    .feat:hover { background: var(--surface2); }
+    .feat::before {
+      content: '';
+      position: absolute; top: 0; left: 0;
+      width: 2px; height: 100%;
+      background: var(--feat-color, var(--accent));
+      transform: scaleY(0); transform-origin: top;
+      transition: transform 0.35s cubic-bezier(.4,0,.2,1);
+    }
+    .feat:hover::before { transform: scaleY(1); }
+
+    .feat-num {
+      font-family: var(--font-m);
+      font-size: 0.62rem; letter-spacing: 0.2em;
+      color: var(--feat-color, var(--accent));
+      margin-bottom: 1rem;
+    }
+    .feat-title {
+      font-size: 1.25rem; font-weight: 900;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      margin-bottom: 0.6rem;
+    }
+    .feat-text {
+      font-size: 0.88rem; line-height: 1.75;
+      color: var(--text-dim); font-weight: 400;
+    }
+
+    /* ── TECH STACK STRIP ─────────────────────────────────────────────── */
+    .tech-strip {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding: 0;
+    }
+    .tech-inner {
+      display: flex; align-items: stretch;
+      max-width: 1200px; margin: 0 auto;
+    }
+    .tech-item {
+      flex: 1; padding: 1.5rem 1.8rem;
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 0.2rem;
+    }
+    .tech-item:last-child { border-right: none; }
+    .tech-layer {
+      font-size: 0.58rem; font-weight: 700;
+      letter-spacing: 0.3em; text-transform: uppercase;
+      color: var(--accent);
+    }
+    .tech-name {
+      font-size: 1.1rem; font-weight: 900;
+      letter-spacing: 0.05em; text-transform: uppercase;
+    }
+    .tech-detail {
+      font-size: 0.72rem; color: var(--text-dim);
+      font-family: var(--font-m);
+    }
+
+    /* ── GALLERY ──────────────────────────────────────────────────────── */
+    .car-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(285px, 1fr));
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .car-card {
+      background: var(--surface);
+      overflow: hidden;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.2s;
+      position: relative;
+    }
+    .car-card:hover { background: var(--surface2); transform: translateY(-2px); }
+
+    .car-thumb {
+      height: 168px;
+      position: relative;
+      overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .car-thumb-bg {
+      position: absolute; inset: 0;
+    }
+    .car-thumb-mark {
+      position: relative; z-index: 1;
+      font-size: 4rem; font-weight: 900;
+      text-transform: uppercase; letter-spacing: -0.05em;
+      opacity: 0.14;
+    }
+    .car-thumb-bar {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .car-thumb-year {
+      position: absolute; bottom: 8px; left: 12px;
+      font-family: var(--font-m); font-size: 0.58rem;
+      letter-spacing: 0.2em; color: rgba(255,255,255,0.5);
+    }
+
+    .car-info { padding: 0.95rem 1.2rem; }
+    .car-make {
+      font-size: 0.6rem; font-weight: 700;
+      letter-spacing: 0.3em; text-transform: uppercase;
+      margin-bottom: 0.15rem;
+    }
+    .car-model {
+      font-size: 1.3rem; font-weight: 900;
+      letter-spacing: 0.04em; text-transform: uppercase;
+      line-height: 1.1;
+    }
+    .car-spec {
+      margin-top: 0.3rem;
+      font-size: 0.7rem; font-family: var(--font-m);
+      color: var(--text-dim);
+    }
+    .car-style-chip {
+      display: inline-block;
+      margin-top: 0.55rem;
+      font-size: 0.58rem; font-weight: 700;
+      letter-spacing: 0.2em; text-transform: uppercase;
+      padding: 0.22rem 0.6rem;
+      border: 1px solid;
+    }
+
+    /* ── CTA ──────────────────────────────────────────────────────────── */
+    .cta-block {
+      background: var(--surface);
+      border-top: 1px solid rgba(233,69,96,0.28);
+      text-align: center;
+      padding: 5rem 2rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .cta-block::before {
+      content: 'DEALERSHIP';
+      position: absolute;
+      top: 50%; left: 50%; transform: translate(-50%,-50%);
+      font-size: clamp(6rem, 18vw, 14rem); font-weight: 900;
+      letter-spacing: -0.02em; text-transform: uppercase;
+      color: rgba(255,255,255,0.025);
+      pointer-events: none; white-space: nowrap;
+      user-select: none;
+    }
+    .cta-block .eyebrow { justify-content: center; display: flex; }
+    .cta-block .section-title { font-size: clamp(2.5rem, 6vw, 4.5rem); margin-bottom: 0.75rem; }
+    .cta-sub {
+      font-size: 1rem; font-weight: 400; line-height: 1.7;
+      color: var(--text-dim); max-width: 380px; margin: 0 auto 2rem;
+    }
+
+    .cta-form {
+      display: flex; max-width: 400px; margin: 0 auto;
+    }
+    .cta-input {
+      flex: 1;
+      background: var(--bg); color: var(--text);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-right: none;
+      padding: 0.7rem 1rem;
+      font-family: var(--font-d); font-size: 0.9rem;
+      outline: none; transition: border-color 0.2s;
+    }
+    .cta-input::placeholder { color: var(--text-dim); }
+    .cta-input:focus { border-color: var(--accent); }
+    .cta-submit {
+      background: var(--accent); border: 1px solid var(--accent);
+      color: #fff; padding: 0.7rem 1.5rem;
+      font-family: var(--font-d); font-size: 0.82rem;
+      font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+      cursor: pointer; transition: opacity 0.2s;
+      white-space: nowrap;
+    }
+    .cta-submit:hover { opacity: 0.85; }
+
+    /* ── FOOTER ───────────────────────────────────────────────────────── */
+    footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 1.5rem 2rem;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 1rem;
+      font-family: var(--font-m); font-size: 0.7rem; color: var(--text-dim);
+    }
+    footer a { color: var(--text-dim); text-decoration: none; transition: color 0.2s; }
+    footer a:hover { color: var(--text); }
+    .footer-links { display: flex; gap: 1.5rem; }
+
+    /* ── RESPONSIVE ───────────────────────────────────────────────────── */
+    @media (max-width: 800px) {
+      .nav-links { display: none; }
+      .viewer-wrap { height: 420px; }
+      .feature-grid { grid-template-columns: 1fr 1fr; }
+      .tech-inner { flex-wrap: wrap; }
+      .tech-item { flex-basis: 50%; border-bottom: 1px solid var(--border); }
+      .hero-title { font-size: 3.2rem; }
+    }
+    @media (max-width: 500px) {
+      .feature-grid { grid-template-columns: 1fr; }
+      .sw-desc { display: none; }
+      .viewer-wrap { height: 340px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════ NAV ══════════════════════════════════════════════════════════ -->
+<nav>
+  <a class="nav-logo" href="#">
+    <span class="nav-logo-chevron"></span>
+    <span>DEAL</span>ERSHIP
+  </a>
+  <ul class="nav-links">
+    <li><a href="#explore">Explore</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#tech">Stack</a></li>
+  </ul>
+  <button class="nav-cta">Join Beta</button>
+</nav>
+
+<!-- ══════ HERO ══════════════════════════════════════════════════════════ -->
+<div class="hero">
+  <div class="viewer-wrap s-initiald" id="viewer-wrap">
+    <canvas id="three-canvas"></canvas>
+    <div class="viewer-speed"></div>
+    <div class="viewer-scan"></div>
+    <div class="viewer-bloom"></div>
+    <div class="viewer-neon"></div>
+    <div class="viewer-vignette"></div>
+
+    <div class="hero-overlay">
+      <div class="hero-eyebrow">isthisevolution.org</div>
+      <div class="hero-title">DEAL<span class="hl">ER</span><br>SHIP</div>
+      <div class="hero-sub">Your cars. Your style. Your stage.</div>
+    </div>
+
+    <div class="hud-badge" id="hud-badge" style="color: var(--amber);">INITIAL D MODE</div>
+    <div class="drag-hint">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M18 8L22 12L18 16M6 8L2 12L6 16M2 12H22"/>
+      </svg>
+      drag to rotate
+    </div>
+  </div>
+
+  <!-- STYLE SWITCHER -->
+  <div class="switcher" id="switcher">
+    <button class="sw-btn active" data-idx="0" style="--sw-color: var(--amber);">
+      <span class="sw-tag">Style 01</span>
+      <span class="sw-name">Initial D</span>
+      <span class="sw-desc">Cel shading · Anime</span>
+    </button>
+    <button class="sw-btn" data-idx="1" style="--sw-color: var(--burnt);">
+      <span class="sw-tag">Style 02</span>
+      <span class="sw-name">Burnout</span>
+      <span class="sw-desc">High contrast · Bloom</span>
+    </button>
+    <button class="sw-btn" data-idx="2" style="--sw-color: var(--neon);">
+      <span class="sw-tag">Style 03</span>
+      <span class="sw-name">Need for Speed</span>
+      <span class="sw-desc">Neon · Night · Reflect</span>
+    </button>
+  </div>
+</div>
+
+<!-- ══════ FEATURES ══════════════════════════════════════════════════════ -->
+<section class="features" id="features">
+  <div class="content-wrap">
+    <div class="eyebrow">The Platform</div>
+    <div class="section-title">Built for car culture</div>
+    <div class="feature-grid">
+      <div class="feat" style="--feat-color: var(--amber);">
+        <div class="feat-num">01 / RENDERER</div>
+        <div class="feat-title">Game-grade visuals</div>
+        <div class="feat-text">Switchable shader presets inspired by the games that defined car culture. Toon shading, bloom stacks, and neon nights — rendered in real-time via React Three Fiber and custom GLSL.</div>
+      </div>
+      <div class="feat" style="--feat-color: var(--accent);">
+        <div class="feat-num">02 / LIBRARY</div>
+        <div class="feat-title">Your actual builds</div>
+        <div class="feat-text">Upload your car or pick from our curated JDM/tuner library. Every build gets a 3D viewer, full spec sheet, and mod history. DRACO-compressed GLB at 400–800KB.</div>
+      </div>
+      <div class="feat" style="--feat-color: var(--neon);">
+        <div class="feat-num">03 / STYLE SYSTEM</div>
+        <div class="feat-title">Live style switching</div>
+        <div class="feat-text">One car. Three completely different visual realities. The style system swaps materials, light rigs, and post-processing chains atomically at 60fps — no page reload.</div>
+      </div>
+      <div class="feat" style="--feat-color: var(--cyan);">
+        <div class="feat-num">04 / PROFILES</div>
+        <div class="feat-title">Garages & profiles</div>
+        <div class="feat-text">Build your driver profile. Curate your fleet. Follow the builders you respect. Every car gets its own permanent URL with rich social previews in your chosen style.</div>
+      </div>
+      <div class="feat" style="--feat-color: var(--burnt);">
+        <div class="feat-num">05 / PAINT</div>
+        <div class="feat-title">Custom colorways</div>
+        <div class="feat-text">Iridescent, candy, matte, chameleon — configure your paint, pick your underglow, own your palette. Custom GLSL vertex shader for per-angle hue shift. Phase 3.</div>
+      </div>
+      <div class="feat" style="--feat-color: var(--accent);">
+        <div class="feat-num">06 / SOCIAL</div>
+        <div class="feat-title">Share anywhere</div>
+        <div class="feat-text">Every car generates a shareable link with style-matched OG preview rendered at the Cloudflare edge via Satori. Post it, pin it, drop it in the Discord. No login required to view.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════ TECH STRIP ════════════════════════════════════════════════════ -->
+<div class="tech-strip" id="tech">
+  <div class="tech-inner">
+    <div class="tech-item">
+      <div class="tech-layer">Frontend</div>
+      <div class="tech-name">React + R3F</div>
+      <div class="tech-detail">Vite · Zustand · drei</div>
+    </div>
+    <div class="tech-item">
+      <div class="tech-layer">Rendering</div>
+      <div class="tech-name">Three.js</div>
+      <div class="tech-detail">GLSL · KTX2 · DRACO</div>
+    </div>
+    <div class="tech-item">
+      <div class="tech-layer">Backend</div>
+      <div class="tech-name">Fastify</div>
+      <div class="tech-detail">Prisma · Neon · BullMQ</div>
+    </div>
+    <div class="tech-item">
+      <div class="tech-layer">Storage</div>
+      <div class="tech-name">R2 + CDN</div>
+      <div class="tech-detail">Cloudflare · Workers</div>
+    </div>
+    <div class="tech-item">
+      <div class="tech-layer">Models</div>
+      <div class="tech-name">50k–120k △</div>
+      <div class="tech-detail">Per hero car · LOD3</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ GALLERY ════════════════════════════════════════════════════════ -->
+<section class="gallery" id="explore">
+  <div class="content-wrap">
+    <div class="eyebrow">Featured Builds</div>
+    <div class="section-title">On the lot</div>
+    <div class="car-grid" id="car-grid"></div>
+  </div>
+</section>
+
+<!-- ══════ CTA ════════════════════════════════════════════════════════════ -->
+<div class="cta-block">
+  <div class="eyebrow">Early Access</div>
+  <div class="section-title">Get your spot</div>
+  <p class="cta-sub">Dealership is in closed beta. Drop your email and we'll hit you when the doors open.</p>
+  <form class="cta-form" onsubmit="handleWaitlist(event)">
+    <input class="cta-input" type="email" placeholder="your@email.com" required>
+    <button class="cta-submit" type="submit">Join waitlist</button>
+  </form>
+</div>
+
+<!-- ══════ FOOTER ══════════════════════════════════════════════════════════ -->
+<footer>
+  <span>© 2026 DEALERSHIP · <a href="https://isthisevolution.org">isthisevolution.org</a></span>
+  <div class="footer-links">
+    <a href="#">GitHub</a>
+    <a href="#">Twitter</a>
+    <a href="#">Discord</a>
+  </div>
+  <span style="font-family: var(--font-m);">v0.1.0-beta</span>
+</footer>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     THREE.JS ENGINE
+══════════════════════════════════════════════════════════════════════ -->
+<script>
+(() => {
+  // ── Renderer ──────────────────────────────────────────────────────────
+  const canvas  = document.getElementById('three-canvas');
+  const wrap    = document.getElementById('viewer-wrap');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding    = THREE.sRGBEncoding;
+  renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+
+  const scene  = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 100);
+  camera.position.set(5.2, 2.0, 3.8);
+  camera.lookAt(0, 0.45, 0);
+
+  function resize() {
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  new ResizeObserver(resize).observe(wrap);
+
+  // ── Car Geometry ────────────────────────────────────────────────────
+  const car = new THREE.Group();
+  scene.add(car);
+
+  // Material refs (reassigned per style)
+  let mBody, mCabin, mWheel, mGlass, mHead, mTail;
+
+  function addBox(group, w, h, d, x, y, z, role, rotZ = 0) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mBody);
+    m.position.set(x, y, z);
+    if (rotZ) m.rotation.z = rotZ;
+    m.castShadow = m.receiveShadow = true;
+    m.userData.role = role;
+    group.add(m);
+    return m;
+  }
+
+  function buildCar() {
+    // ─ Body slab
+    addBox(car, 3.7, 0.42, 1.78,  0.0,  0.50,  0,   'body');
+    // ─ Front fender volume
+    addBox(car, 1.1, 0.60, 1.80,  1.0,  0.52,  0,   'body');
+    // ─ Rear fender volume
+    addBox(car, 1.0, 0.60, 1.80, -1.0,  0.52,  0,   'body');
+    // ─ Cabin roofline
+    addBox(car, 1.75, 0.52, 1.58, -0.12, 1.00,  0,  'cabin');
+    // ─ Hood slope
+    addBox(car, 1.05, 0.09, 1.74,  0.96, 0.82,  0,  'body', -0.11);
+    // ─ Trunk lid
+    addBox(car, 0.85, 0.11, 1.74, -1.08, 0.82,  0,  'body');
+    // ─ Front bumper face
+    addBox(car, 0.14, 0.30, 1.68,  1.90, 0.40,  0,  'body');
+    // ─ Rear bumper face
+    addBox(car, 0.14, 0.28, 1.68, -1.90, 0.40,  0,  'body');
+    // ─ Side skirts L/R
+    addBox(car, 3.30, 0.12, 0.14,  0,    0.28,  0.92, 'body');
+    addBox(car, 3.30, 0.12, 0.14,  0,    0.28, -0.92, 'body');
+    // ─ Windshield
+    addBox(car, 0.09, 0.54, 1.48,  0.80, 0.95,  0,  'glass',  0.44);
+    // ─ Rear window
+    addBox(car, 0.09, 0.48, 1.44, -0.97, 0.96,  0,  'glass', -0.40);
+    // ─ Side glass L
+    addBox(car, 1.62, 0.38, 0.07, -0.10, 1.02,  0.79, 'glass');
+    // ─ Side glass R
+    addBox(car, 1.62, 0.38, 0.07, -0.10, 1.02, -0.79, 'glass');
+    // ─ Spoiler uprights
+    addBox(car, 0.09, 0.30, 0.12, -1.48, 1.00,  0.62, 'body');
+    addBox(car, 0.09, 0.30, 0.12, -1.48, 1.00, -0.62, 'body');
+    // ─ Spoiler wing
+    addBox(car, 0.38, 0.07, 1.38, -1.46, 1.17,  0,   'body');
+    // ─ Headlights L/R
+    {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.17, 0.48), mHead);
+      m.position.set(1.91, 0.60,  0.57); m.userData.role = 'head'; m.castShadow = true; car.add(m);
+      const m2 = m.clone(); m2.position.z = -0.57; car.add(m2);
+    }
+    // ─ Taillights L/R
+    {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.50), mTail);
+      m.position.set(-1.91, 0.60,  0.57); m.userData.role = 'tail'; m.castShadow = true; car.add(m);
+      const m2 = m.clone(); m2.position.z = -0.57; car.add(m2);
+    }
+    // ─ Grille strip
+    addBox(car, 0.05, 0.20, 1.60,  1.92, 0.44,  0,   'body');
+    // ─ Wheels ×4
+    const wGeo = new THREE.CylinderGeometry(0.40, 0.40, 0.25, 22);
+    const rimGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.27, 16);
+    [[1.08, 0.39,  0.95],[1.08, 0.39, -0.95],
+     [-1.08,0.39,  0.95],[-1.08,0.39, -0.95]].forEach(([x,y,z]) => {
+      const tire = new THREE.Mesh(wGeo, mWheel);
+      tire.rotation.z = Math.PI/2; tire.position.set(x,y,z);
+      tire.castShadow = true; tire.userData.role = 'wheel'; car.add(tire);
+      const rim = new THREE.Mesh(rimGeo, mWheel);
+      rim.rotation.z = Math.PI/2; rim.position.set(x, y, z > 0 ? z+0.01 : z-0.01);
+      rim.userData.role = 'rim'; car.add(rim);
+    });
+  }
+
+  // ── Floor ──────────────────────────────────────────────────────────
+  const floorGeo = new THREE.PlaneGeometry(30, 30);
+  let floorMesh = new THREE.Mesh(floorGeo, new THREE.MeshStandardMaterial({ color: 0x334455, roughness: 0.9 }));
+  floorMesh.rotation.x = -Math.PI/2;
+  floorMesh.receiveShadow = true;
+  scene.add(floorMesh);
+
+  function setFloor(mat) {
+    floorMesh.material.dispose();
+    floorMesh.material = mat;
+  }
+
+  // ── Lights ────────────────────────────────────────────────────────
+  const ambient  = new THREE.AmbientLight(0xF0E6D0, 0.5);   scene.add(ambient);
+  const key      = new THREE.DirectionalLight(0xffffff, 2.5); key.position.set(5,8,3); key.castShadow = true; scene.add(key);
+  const rim      = new THREE.DirectionalLight(0x7EC8E3, 3.0); rim.position.set(-4,2,-5); scene.add(rim);
+  const fill     = new THREE.PointLight(0xFFCC88, 0.3, 16);  fill.position.set(0,-0.5,0); scene.add(fill);
+
+  // Burnout
+  const bTop   = new THREE.SpotLight(0xFFAA44, 0); bTop.position.set(0,12,0); bTop.angle=Math.PI/5; scene.add(bTop);
+  const bRed   = new THREE.PointLight(0xFF4400, 0, 10); bRed.position.set(3,1,3); scene.add(bRed);
+  const bBlue  = new THREE.PointLight(0x0044AA, 0, 10); bBlue.position.set(-3,1,-3); scene.add(bBlue);
+  const bUnder = new THREE.PointLight(0xFF6600, 0, 4); bUnder.position.set(0,0.1,0); scene.add(bUnder);
+
+  // NFS
+  const nUnder = new THREE.PointLight(0xAA00FF, 0, 7);  nUnder.position.set(0,-0.05,0); scene.add(nUnder);
+  const nStrip = new THREE.PointLight(0x6600FF, 0, 5);  nStrip.position.set(0,0.18,0); scene.add(nStrip);
+  const nSL    = new THREE.PointLight(0xFF6600, 0, 14); nSL.position.set(-6,4,0); scene.add(nSL);
+  const nSR    = new THREE.PointLight(0xFF6600, 0, 14); nSR.position.set(6,4,0); scene.add(nSR);
+  const nBack  = new THREE.DirectionalLight(0x220033, 0); nBack.position.set(0,2,-8); scene.add(nBack);
+
+  // ── Style Presets ──────────────────────────────────────────────────
+  const STYLES = [
+    {
+      id: 'initiald',
+      badge: 'INITIAL D MODE',
+      badgeColor: 'var(--amber)',
+      apply() {
+        mBody  = new THREE.MeshToonMaterial({ color: 0xEEEEEE });
+        mCabin = new THREE.MeshToonMaterial({ color: 0xDDDDDD });
+        mWheel = new THREE.MeshToonMaterial({ color: 0x202020 });
+        mGlass = new THREE.MeshToonMaterial({ color: 0x7AACBB, transparent: true, opacity: 0.68 });
+        mHead  = new THREE.MeshToonMaterial({ color: 0xFFFFCC, emissive: 0xFFFFAA, emissiveIntensity: 0.6 });
+        mTail  = new THREE.MeshToonMaterial({ color: 0xFF1100, emissive: 0xFF1100, emissiveIntensity: 0.8 });
+
+        ambient.color.set(0xF0E6D0); ambient.intensity = 0.5;
+        key.color.set(0xFFFFFF); key.intensity = 2.5; key.position.set(5,8,3);
+        rim.color.set(0x7EC8E3); rim.intensity = 3.0;
+        fill.intensity = 0.3;
+        bTop.intensity=0; bRed.intensity=0; bBlue.intensity=0; bUnder.intensity=0;
+        nUnder.intensity=0; nStrip.intensity=0; nSL.intensity=0; nSR.intensity=0; nBack.intensity=0;
+
+        scene.background = new THREE.Color(0x8BAAC8);
+        scene.fog = new THREE.Fog(0x8BAAC8, 10, 30);
+        setFloor(new THREE.MeshStandardMaterial({ color: 0x334455, roughness: 0.92, metalness: 0.0 }));
+        renderer.toneMappingExposure = 1.0;
+      }
+    },
+    {
+      id: 'burnout',
+      badge: 'BURNOUT MODE',
+      badgeColor: 'var(--burnt)',
+      apply() {
+        mBody  = new THREE.MeshStandardMaterial({ color: 0x080808, metalness: 0.96, roughness: 0.04, emissive: 0xFF3300, emissiveIntensity: 0.12 });
+        mCabin = new THREE.MeshStandardMaterial({ color: 0x050505, metalness: 0.92, roughness: 0.08 });
+        mWheel = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.85, roughness: 0.18 });
+        mGlass = new THREE.MeshStandardMaterial({ color: 0x112233, transparent: true, opacity: 0.45, metalness: 0, roughness: 0 });
+        mHead  = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, emissive: 0xFFEECC, emissiveIntensity: 5.0 });
+        mTail  = new THREE.MeshStandardMaterial({ color: 0xFF0000, emissive: 0xFF0000, emissiveIntensity: 5.0 });
+
+        ambient.color.set(0x080810); ambient.intensity = 0.08;
+        key.intensity = 0; rim.intensity = 0; fill.intensity = 0;
+        bTop.color.set(0xFFAA44); bTop.intensity = 9.0;
+        bRed.intensity = 5.0; bBlue.intensity = 3.5; bUnder.intensity = 1.5;
+        nUnder.intensity=0; nStrip.intensity=0; nSL.intensity=0; nSR.intensity=0; nBack.intensity=0;
+
+        scene.background = new THREE.Color(0x020206);
+        scene.fog = new THREE.Fog(0x020206, 5, 18);
+        setFloor(new THREE.MeshStandardMaterial({ color: 0x040408, roughness: 0.15, metalness: 0.9 }));
+        renderer.toneMappingExposure = 1.7;
+      }
+    },
+    {
+      id: 'nfs',
+      badge: 'NFS MODE',
+      badgeColor: 'var(--neon)',
+      apply() {
+        mBody  = new THREE.MeshStandardMaterial({ color: 0x18002E, metalness: 0.88, roughness: 0.12, emissive: 0x4400AA, emissiveIntensity: 0.35 });
+        mCabin = new THREE.MeshStandardMaterial({ color: 0x09001A, metalness: 0.75, roughness: 0.22 });
+        mWheel = new THREE.MeshStandardMaterial({ color: 0x060010, metalness: 0.92, roughness: 0.08 });
+        mGlass = new THREE.MeshStandardMaterial({ color: 0x0D0022, transparent: true, opacity: 0.38, metalness: 0, roughness: 0 });
+        mHead  = new THREE.MeshStandardMaterial({ color: 0xCCAAFF, emissive: 0xBB99FF, emissiveIntensity: 6.0 });
+        mTail  = new THREE.MeshStandardMaterial({ color: 0xFF00AA, emissive: 0xFF00AA, emissiveIntensity: 6.0 });
+
+        ambient.color.set(0x040008); ambient.intensity = 0.04;
+        key.intensity=0; rim.intensity=0; fill.intensity=0;
+        bTop.intensity=0; bRed.intensity=0; bBlue.intensity=0; bUnder.intensity=0;
+        nUnder.color.set(0xAA00FF); nUnder.intensity = 6.0;
+        nStrip.intensity = 10.0;
+        nSL.intensity = 2.8; nSR.intensity = 2.8;
+        nBack.intensity = 0.6;
+
+        scene.background = new THREE.Color(0x03010C);
+        scene.fog = new THREE.FogExp2(0x03010C, 0.075);
+        setFloor(new THREE.MeshStandardMaterial({ color: 0x060010, roughness: 0.04, metalness: 0.95 }));
+        renderer.toneMappingExposure = 1.4;
+      }
+    }
+  ];
+
+  function injectMaterials() {
+    car.traverse(n => {
+      if (!n.isMesh) return;
+      const r = n.userData.role;
+      if      (r === 'body'  || r === 'cabin') n.material = (r === 'cabin') ? mCabin : mBody;
+      else if (r === 'wheel' || r === 'rim')   n.material = mWheel;
+      else if (r === 'glass')                  n.material = mGlass;
+      else if (r === 'head')                   n.material = mHead;
+      else if (r === 'tail')                   n.material = mTail;
+    });
+  }
+
+  let activeStyle = 0;
+  function applyStyle(idx) {
+    activeStyle = idx;
+    STYLES[idx].apply();
+    injectMaterials();
+
+    // CSS class
+    wrap.className = 'viewer-wrap s-' + STYLES[idx].id;
+    // Badge
+    const badge = document.getElementById('hud-badge');
+    badge.textContent = STYLES[idx].badge;
+    badge.style.color = STYLES[idx].badgeColor;
+    badge.style.borderColor = STYLES[idx].badgeColor;
+    // Buttons
+    document.querySelectorAll('.sw-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+  }
+
+  // ── Init ─────────────────────────────────────────────────────────
+  STYLES[0].apply();   // set initial material refs
+  buildCar();          // build geometry with those materials
+  applyStyle(0);       // reapply (sets scene + traverses)
+
+  // ── Switcher clicks ───────────────────────────────────────────────
+  document.querySelectorAll('.sw-btn').forEach(btn => {
+    btn.addEventListener('click', () => applyStyle(+btn.dataset.idx));
+  });
+
+  // ── Mouse / touch drag rotation ───────────────────────────────────
+  let dragging = false, prevX = 0;
+  let targetY = 0, curY = 0;
+  let autoRot = true, autoTimer;
+
+  function startDrag(x) { dragging = true; prevX = x; autoRot = false; clearTimeout(autoTimer); }
+  function moveDrag(x)  { if (!dragging) return; targetY += (x - prevX) * 0.013; prevX = x; }
+  function endDrag()    { dragging = false; autoTimer = setTimeout(() => autoRot = true, 2500); }
+
+  canvas.addEventListener('mousedown',  e => startDrag(e.clientX));
+  canvas.addEventListener('touchstart', e => startDrag(e.touches[0].clientX), {passive:true});
+  window.addEventListener('mousemove',  e => moveDrag(e.clientX));
+  window.addEventListener('touchmove',  e => moveDrag(e.touches[0].clientX), {passive:true});
+  window.addEventListener('mouseup',    endDrag);
+  window.addEventListener('touchend',   endDrag);
+
+  // ── Render loop ────────────────────────────────────────────────────
+  const clock = new THREE.Clock();
+  let pulse = 0;
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+
+    if (autoRot) targetY += 0.0038;
+    curY += (targetY - curY) * 0.07;
+    car.rotation.y = curY;
+
+    // NFS underglow pulse
+    if (activeStyle === 2) {
+      pulse = Math.sin(t * 2.6) * 0.5 + 0.5;
+      nUnder.intensity = 5.0 + pulse * 2.5;
+      nStrip.intensity = 8.0 + pulse * 4.0;
+    }
+    // Burnout emissive flicker
+    if (activeStyle === 1 && mTail) {
+      mTail.emissiveIntensity = 4.5 + Math.random() * 1.2;
+    }
+
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+// ══════ GALLERY DATA ═════════════════════════════════════════════════════
+const FLEET = [
+  { make:'Toyota',     model:'AE86 Trueno',       year:'86', hp:'128hp', drive:'FR', style:'Initial D', sc:'#F0A050', bg:'#1A1200' },
+  { make:'Mazda',      model:'RX-7 FD3S',          year:'93', hp:'255hp', drive:'FR', style:'Burnout',   sc:'#FF4400', bg:'#180800' },
+  { make:'Nissan',     model:'Skyline GT-R R34',   year:'99', hp:'276hp', drive:'AWD',style:'NFS',       sc:'#AA00FF', bg:'#0E0022' },
+  { make:'Mitsubishi', model:'Lancer Evo VI',      year:'99', hp:'280hp', drive:'AWD',style:'Initial D', sc:'#F0A050', bg:'#081022' },
+  { make:'Subaru',     model:'Impreza WRX STi',    year:'01', hp:'280hp', drive:'AWD',style:'Burnout',   sc:'#FF4400', bg:'#001230' },
+  { make:'Honda',      model:'NSX Type-R',          year:'92', hp:'270hp', drive:'MR', style:'NFS',       sc:'#AA00FF', bg:'#120020' },
+  { make:'Toyota',     model:'Supra MK4',           year:'94', hp:'320hp', drive:'FR', style:'Burnout',   sc:'#FF4400', bg:'#150A00' },
+  { make:'Mazda',      model:'MX-5 NA',             year:'90', hp:'116hp', drive:'FR', style:'Initial D', sc:'#F0A050', bg:'#001A0A' },
+];
+
+const grid = document.getElementById('car-grid');
+FLEET.forEach(c => {
+  const card = document.createElement('div');
+  card.className = 'car-card';
+  card.innerHTML = `
+    <div class="car-thumb">
+      <div class="car-thumb-bg" style="background: linear-gradient(135deg,${c.bg} 0%,#0A0A1A 60%,${c.bg}66 100%)"></div>
+      <div class="car-thumb-mark" style="color:${c.sc}">${c.model.split(' ').slice(-1)[0].toUpperCase()}</div>
+      <div class="car-thumb-bar" style="background:${c.sc}"></div>
+      <div class="car-thumb-year" style="color:${c.sc}99">'${c.year} · ${c.drive}</div>
+    </div>
+    <div class="car-info">
+      <div class="car-make" style="color:${c.sc}">${c.make}</div>
+      <div class="car-model">${c.model}</div>
+      <div class="car-spec">${c.year} · ${c.hp}</div>
+      <div class="car-style-chip" style="color:${c.sc};border-color:${c.sc}44">${c.style}</div>
+    </div>`;
+  grid.appendChild(card);
+});
+
+// ══════ CTA HANDLER ════════════════════════════════════════════════════════
+function handleWaitlist(e) {
+  e.preventDefault();
+  const btn = e.target.querySelector('.cta-submit');
+  const input = e.target.querySelector('.cta-input');
+  btn.textContent = 'You\'re on the list ✓';
+  btn.style.background = '#1A6644';
+  input.disabled = btn.disabled = true;
+}
+</script>
+</body>
+</html>
