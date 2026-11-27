@@ -8,6 +8,7 @@ const state = {
 
   currentIndex:    -1,
   isTransitioning: false,
+  metadataVisible: true,
   blazefaceModel:  null,
   pendingIndex:    -1,
   rafPending:      false,
@@ -22,8 +23,38 @@ const state = {
 // ══════════════════════════════════════════════════════════════
 document.addEventListener('DOMContentLoaded', () => {
   initUploadScreen();
+  initEdgeMaskToggle();
+  initMetadataToggle();
   document.addEventListener('keydown', handleKeydown);
 });
+
+function initMetadataToggle() {
+  const metadataPanel = document.getElementById('metadata-panel');
+  const metadataBtn = document.getElementById('metadata-toggle');
+
+  metadataBtn.addEventListener('click', () => {
+    state.metadataVisible = !state.metadataVisible;
+    metadataPanel.classList.toggle('visible', state.metadataVisible);
+    metadataPanel.setAttribute('aria-hidden', String(!state.metadataVisible));
+    metadataBtn.setAttribute('aria-pressed', String(state.metadataVisible));
+    metadataBtn.setAttribute(
+      'aria-label',
+      `${state.metadataVisible ? 'Hide' : 'Show'} metadata`
+    );
+  });
+}
+
+function initEdgeMaskToggle() {
+  const previewContainer = document.getElementById('preview-container');
+  const maskBtn = document.getElementById('mask-btn');
+
+  maskBtn.addEventListener('click', () => {
+    const isEnabled = maskBtn.getAttribute('aria-pressed') !== 'true';
+    previewContainer.classList.toggle('mask-disabled', !isEnabled);
+    maskBtn.setAttribute('aria-pressed', String(isEnabled));
+    maskBtn.textContent = `edge mask: ${isEnabled ? 'on' : 'off'}`;
+  });
+}
 
 // ══════════════════════════════════════════════════════════════
 //  UPLOAD SCREEN
@@ -304,7 +335,7 @@ function updateMetadata(entry, index) {
   document.getElementById('m-type').textContent     =
     (entry.file.type || entry.ext.toUpperCase()).toUpperCase();
   document.getElementById('m-index').textContent    = `#${index + 1} of ${state.files.length}`;
-  document.getElementById('metadata-panel').classList.add('visible');
+  document.getElementById('metadata-panel').classList.toggle('visible', state.metadataVisible);
 }
 
 // Archival day count: "2,847 days elapsed"

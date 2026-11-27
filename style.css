@@ -184,23 +184,10 @@
       mask-size: 100% 100%;
     }
 
-    /*
-      Residual vignette — very subtle, just softens the outermost pixel ring
-      so the masked image boundary doesn't produce a faint hard edge on some
-      displays. Pointer-events off so hover still reaches the scrubber.
-    */
-    #vignette {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 2;
-      background: radial-gradient(
-        ellipse 90% 85% at center,
-        transparent 60%,
-        rgba(255, 255, 255, 0.18) 78%,
-        rgba(255, 255, 255, 0.55) 89%,
-        white 100%
-      );
+    #preview-container.mask-disabled #preview-img,
+    #preview-container.mask-disabled #preview-video {
+      -webkit-mask-image: none;
+      mask-image: none;
     }
 
     /* Metadata panel — bottom-left, above scrubber */
@@ -219,6 +206,8 @@
     }
 
     #metadata-panel.visible { opacity: 1; }
+    #metadata-toggle .eye-slash { display: none; }
+    #metadata-toggle[aria-pressed="false"] .eye-slash { display: block; }
 
     #m-age {
       color: #111;
@@ -298,4 +287,49 @@
       transition: color 150ms;
     }
 
-    #back-btn:hover { color: #999; }
+    #mask-btn {
+      position: fixed;
+      top: 1.4rem;
+      right: 1.4rem;
+      font-family: monospace;
+      font-size: 11px;
+      color: #ccc;
+      cursor: pointer;
+      z-index: 5;
+      letter-spacing: 0.04em;
+      border: none;
+      background: none;
+      padding: 0;
+      transition: color 150ms;
+    }
+
+    #metadata-toggle {
+      position: fixed;
+      bottom: calc(3.75rem + 6.5rem);
+      left: 1.4rem;
+      display: grid;
+      place-items: center;
+      width: 1.5rem;
+      height: 1.5rem;
+      color: #ccc;
+      cursor: pointer;
+      z-index: 5;
+      border: none;
+      background: none;
+      padding: 0;
+      transition: color 150ms;
+    }
+
+    #metadata-toggle svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    #back-btn:hover,
+    #mask-btn:hover,
+    #metadata-toggle:hover { color: #999; }
